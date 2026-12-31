@@ -24,6 +24,12 @@ namespace {
         co_await socket.close();
     }
 
+    macoro::task<> sendChosenSeedThenClose(coproto::Socket& socket, block seed)
+    {
+        co_await socket.send(seed);
+        co_await socket.close();
+    }
+
     macoro::task<> receiveAndCloseOnError(RsOprfReceiver& receiver,
         volePSI::span<const block> values, volePSI::span<block> output,
         PRNG& prng, coproto::Socket& socket)
@@ -234,6 +240,34 @@ void RsOprf_seed_rejection_test(const CLP&)
         // Control: a neighboring seed completes, but the same table no longer
         // gives the attacker these outputs. This is a regression, not a proof.
         if (matches != 0) throw RTE_LOC;
+    }
+}
+
+void RsOprf_sh_seed_rejection_test(const CLP&)
+{
+    const block forbidden = mAesFixedKey.getKey();
+    for (auto backend : {OkvsType::Baxos, OkvsType::Ribbon})
+    for (bool reduced : {false, true})
+    {
+        RsOprfSender sender;
+        sender.setOkvsType(backend);
+        PRNG rng(block(31, 47));
+        auto sockets = LocalAsyncSocket::makePair();
+        auto results = macoro::sync_wait(macoro::when_all_ready(
+            sender.send(257, rng, sockets[0], 1, reduced),
+            sendChosenSeedThenClose(sockets[1], forbidden)));
+
+        bool rejected = false;
+        try { std::get<0>(results).result(); }
+        catch (const std::invalid_argument& e)
+        {
+            const auto expected = backend == OkvsType::Baxos
+                ? "Baxos seed equals the OPRF label AES key"
+                : "Ribbon seed depends on the OPRF label AES key";
+            rejected = std::string(e.what()) == expected;
+        }
+        std::get<1>(results).result();
+        if (!rejected || !sender.mVoleSender.mB.empty()) throw RTE_LOC;
     }
 }
 

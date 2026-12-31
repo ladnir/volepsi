@@ -72,6 +72,7 @@ namespace volePSI_Tests
         t.add("RsOprf_mal_test             ", RsOprf_mal_test);
         t.add("RsOprf_salt_order_test", RsOprf_salt_order_test);
         t.add("RsOprf_seed_rejection_test", RsOprf_seed_rejection_test);
+        t.add("RsOprf_sh_seed_rejection_test", RsOprf_sh_seed_rejection_test);
         t.add("RsOprf_ribbon_seed_test", RsOprf_ribbon_seed_test);
         t.add("RsOprf_reduced_test         ", RsOprf_reduced_test);
         t.add("RsOprf_localAbort_test", RsOprf_localAbort_test);

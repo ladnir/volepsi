@@ -45,7 +45,7 @@ namespace volePSI
         if (mOkvsType == OkvsType::Ribbon)
         {
             co_await chl.recv(ribbonSeed);
-            if (mMalicious && !mRibbon.labelKeyIndependent(ribbonSeed, oc::mAesFixedKey.getKey()))
+            if (!mRibbon.labelKeyIndependent(ribbonSeed, oc::mAesFixedKey.getKey()))
             {
                 co_await chl.close();
                 throw std::invalid_argument("Ribbon seed depends on the OPRF label AES key");
@@ -57,7 +57,7 @@ namespace volePSI
             co_await(chl.recv(mPaxos.mSeed));
             // With this seed, the first GF128 dense coefficient is H(x).
             // A table with one identity cell per bin would encode every key.
-            if (mMalicious && mPaxos.mSeed == oc::mAesFixedKey.getKey())
+            if (mPaxos.mSeed == oc::mAesFixedKey.getKey())
             {
                 co_await chl.close();
                 throw std::invalid_argument("Baxos seed equals the OPRF label AES key");
@@ -327,23 +327,20 @@ namespace volePSI
 		if (values.size() != outputs.size())
 			throw RTE_LOC;
 
-		hashingSeed = prng.get();
-        if (mMalicious)
+        hashingSeed = prng.get();
+        if (mOkvsType == OkvsType::Ribbon)
         {
-            if (mOkvsType == OkvsType::Baxos)
-                while (hashingSeed == oc::mAesFixedKey.getKey()) hashingSeed = prng.get();
-            else
-            {
-                ribbon.init(values.size(), mSsp, hashingSeed);
-                while (!ribbon.labelKeyIndependent(hashingSeed, oc::mAesFixedKey.getKey()))
-                    hashingSeed = prng.get();
-            }
+            ribbon.init(values.size(), mSsp, hashingSeed);
+            while (!ribbon.labelKeyIndependent(hashingSeed, oc::mAesFixedKey.getKey()))
+                hashingSeed = prng.get();
         }
+        else
+            while (hashingSeed == oc::mAesFixedKey.getKey()) hashingSeed = prng.get();
         wr = prng.get();
 		paxos.mDebug = mDebug;
         if (mOkvsType == OkvsType::Ribbon)
         {
-            ribbon.init(values.size(), mSsp, hashingSeed);
+            ribbon.setSeed(hashingSeed);
             tableSize = ribbon.size();
         }
         else
