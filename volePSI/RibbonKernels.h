@@ -292,11 +292,14 @@ template<unsigned W> inline void gfniDot(const Mask<W>* masks,const Entry* entri
     }
     auto x=_mm512_permutex2var_epi8(a,_mm512_load_si512(low.data()),b);
     auto y=_mm512_permutex2var_epi8(a,_mm512_load_si512(high.data()),b);
-    #pragma GCC unroll 4
-    for(unsigned q=0;q<4;++q) {
-        values[entries[q].index]=block(_mm512_extracti32x4_epi32(x,q));
-        values[entries[q+4].index]=block(_mm512_extracti32x4_epi32(y,q));
-    }
+    values[entries[0].index]=block(_mm512_extracti32x4_epi32(x,0));
+    values[entries[4].index]=block(_mm512_extracti32x4_epi32(y,0));
+    values[entries[1].index]=block(_mm512_extracti32x4_epi32(x,1));
+    values[entries[5].index]=block(_mm512_extracti32x4_epi32(y,1));
+    values[entries[2].index]=block(_mm512_extracti32x4_epi32(x,2));
+    values[entries[6].index]=block(_mm512_extracti32x4_epi32(y,2));
+    values[entries[3].index]=block(_mm512_extracti32x4_epi32(x,3));
+    values[entries[7].index]=block(_mm512_extracti32x4_epi32(y,3));
 }
 
 #endif

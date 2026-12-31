@@ -42,6 +42,11 @@ jobs:
       - name: unit test
         run: |
           ./out/build/linux/frontend/frontend -u
+
+      - name: clang GFNI Ribbon compile
+        run: |
+          clang++ -std=c++20 -O2 -march=x86-64-v4 -mgfni -mavx512vbmi -mvpclmulqdq -mpclmul \
+            -fsyntax-only -I. -Iout/install/linux/include volePSI/RibbonOkvs.cpp
           
       - name: find source tree
         run: |
