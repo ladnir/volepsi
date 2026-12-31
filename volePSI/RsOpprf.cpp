@@ -1,8 +1,48 @@
 #include "RsOpprf.h"
+#include <array>
 
 
 namespace volePSI
 {
+    namespace
+    {
+        // Keep SIMD scratch outside the receiver's coroutine frame.
+#ifdef _MSC_VER
+        __declspec(noinline)
+#else
+        __attribute__((noinline))
+#endif
+        void expandWideOprfOutputs(span<const block> keys, MatrixView<u8> outputs)
+        {
+            const auto n = outputs.rows(), m = outputs.cols();
+            const auto offset = (outputs.data() + outputs.size())
+                - reinterpret_cast<const u8*>(keys.data() + keys.size());
+            assert(m > sizeof(block) && offset >= 0 && offset < sizeof(block));
+
+            // Row i cannot reach key i+1 while (n-i-1)*(m-16) >= offset.
+            // Alignment shifts the keys by at most 15 bytes, so preserving
+            // this bounded tail makes all forward writes safe.
+            const auto tailCount = std::min<u64>(n, oc::divCeil(u64(offset), m - sizeof(block)));
+            const auto mainCount = n - tailCount;
+            std::array<block, sizeof(block) - 1> tail;
+            for (u64 i = 0; i < tailCount; ++i) tail[i] = keys[mainCount + i];
+
+            std::vector<block> buffer(oc::divCeil(m, sizeof(block)));
+            for (u64 i = 0; i < mainCount; ++i)
+            {
+                oc::AES enc(keys[i]);
+                enc.ecbEncCounterMode(0, buffer);
+                memcpy(&outputs(i * m), buffer.data(), m);
+            }
+            for (u64 i = 0; i < tailCount; ++i)
+            {
+                oc::AES enc(tail[i]);
+                enc.ecbEncCounterMode(0, buffer);
+                memcpy(&outputs((mainCount + i) * m), buffer.data(), m);
+            }
+        }
+    }
+
 	void RsOpprfSender::oprfEval(span<const block> X, span<u8> out, span<const u8> add, u64 m, u64 numThreads)
 	{
 		auto n = X.size();
@@ -238,16 +278,7 @@ namespace volePSI
 		{
 			if (m > sizeof(block))
 			{
-
-				std::vector<block> buffer(oc::divCeil(m, sizeof(block)));
-				auto buffPtr = (u8*)buffer.data();
-
-				for (u64 i = 0; i < n; ++i)
-				{
-					oc::AES enc(oprfOutput[i]);
-					enc.ecbEncCounterMode(0, buffer);
-					memcpy(&outputs(i * m), buffPtr, m);
-				}
+                expandWideOprfOutputs(oprfOutput, outputs);
 			}
 			else
 			{
